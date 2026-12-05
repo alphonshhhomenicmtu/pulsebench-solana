@@ -7,6 +7,7 @@ PulseBench is an open-source data desk for Solana. It pulls live pools and secto
 It is built for analysts, researchers and crypto writers who need charts they can cite, not for traders who need a terminal.
 
 - **Live site:** https://alphonshhhomenicmtu.github.io/pulsebench-solana/
+- **Demo video (1080p):** https://www.youtube.com/watch?v=9TbFOghqFyE
 - **Works with no API key.** Add a CoinGecko Demo or Analyst key only if you want higher rate limits.
 
 > Data provided by [CoinGecko](https://www.coingecko.com/).
