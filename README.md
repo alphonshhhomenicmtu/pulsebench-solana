@@ -72,7 +72,7 @@ From the pool payloads we read `reserve_in_usd`, `volume_usd` (m5/h1/h6/h24), `t
 ## How Solana is used
 
 1. **Subject.** Every pool, DEX and sector basket is Solana: pump.fun-style launches on PumpSwap, Raydium and Orca CLMM pools, Liquid Staked SOL, Solana memes, DePIN and RWA projects that live on Solana first.
-2. **Attestation.** A research note can be anchored on **Solana Devnet** through the SPL Memo program (`MemoSq4gqABAXKQ9qU2pSVvGJjzYdWajv8i9xxFJCBG`). With Phantom or Solflare installed, **Attest on Devnet** builds a memo-only transaction carrying
+2. **Attestation.** A research note can be anchored on **Solana Devnet** through the SPL Memo program (`MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`). With Phantom or Solflare installed, **Attest on Devnet** builds a memo-only transaction carrying
 
    ```
    pulsebench:v1:sha256=<64-hex digest>:t=<snapshot time, ISO 8601>

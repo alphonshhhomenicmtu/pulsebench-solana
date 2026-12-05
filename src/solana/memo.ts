@@ -7,7 +7,7 @@
  * signed or sent without an explicit click in the user's own wallet.
  */
 
-export const MEMO_PROGRAM_ID = 'MemoSq4gqABAXKQ9qU2pSVvGJjzYdWajv8i9xxFJCBG';
+export const MEMO_PROGRAM_ID = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
 export const DEVNET_RPC = 'https://api.devnet.solana.com';
 export const MEMO_PREFIX = 'pulsebench:v1';
 /** Conservative cap; the memo program allows more but a short memo keeps the tx small. */
