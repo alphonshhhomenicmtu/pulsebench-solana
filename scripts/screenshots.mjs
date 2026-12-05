@@ -25,7 +25,7 @@ page.on('console', (m) => {
 });
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 
-await page.goto(url, { waitUntil: 'networkidle0', timeout: 120_000 });
+await page.goto(url, { waitUntil: 'load', timeout: 120_000 });
 // Wait for the live refresh to finish (button re-enabled and status set).
 await page.waitForFunction(
   () => {
