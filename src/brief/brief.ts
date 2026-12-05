@@ -88,7 +88,7 @@ export function toMarkdown(b: Omit<Brief, 'markdown' | 'html' | 'json'>, snapsho
     .filter((p) => washFlag(p, r.thresholds) === 'wash')
     .sort((a, b) => volumeToLiquidity(b) - volumeToLiquidity(a))
     .slice(0, 8);
-  lines.push(`Organic ${r.wash.organic}, elevated ${r.wash.elevated}, wash ${r.wash.wash}, dust (excluded) ${r.wash.dust}, churn suspects ${r.wash.churnSuspects}.`, '');
+  lines.push(`Organic ${r.wash.organic}, watch ${r.wash.watch}, wash ${r.wash.wash}, dust (excluded) ${r.wash.dust}, churn suspects ${r.wash.churnSuspects}.`, '');
   if (flagged.length) {
     lines.push('| Pool | DEX | Liquidity | 24h volume | Vol/Liq |', '|---|---|---:|---:|---:|');
     for (const p of flagged) {
@@ -102,7 +102,7 @@ export function toMarkdown(b: Omit<Brief, 'markdown' | 'html' | 'json'>, snapsho
   const topDex = r.concentration.byDex.slice(0, 5).map((d) => `${d.dex} ${pct(d.share)}`).join(', ');
   if (topDex) lines.push(`- Liquidity by DEX: ${topDex}`);
   lines.push('', '## Method', '');
-  lines.push(`- Wash flag: 24h volume / liquidity > ${r.thresholds.washRatio}x (elevated above ${r.thresholds.elevatedRatio}x). Pools under ${usd(r.thresholds.dustLiquidityUsd)} liquidity are excluded as dust.`);
+  lines.push(`- Wash flag: 24h volume / liquidity > ${r.thresholds.washRatio}x (watch above ${r.thresholds.watchRatio}x). Pools under ${usd(r.thresholds.dustLiquidityUsd)} liquidity are excluded as dust.`);
   lines.push(`- Alive: liquidity >= ${usd(r.thresholds.aliveLiquidityUsd)} and >= ${r.thresholds.aliveTradesH1} trades in the last hour. Survival is point-in-time; pools that already died are not in the feeds.`);
   lines.push(`- Sectors: CoinGecko categories ${SECTORS.map((s) => s.category).join(', ')}. DeFi, DePIN and RWA are limited to solana-ecosystem minus ethereum-ecosystem (top 250 each).`);
   lines.push('- Skew: (buys - sells) / (buys + sells) on 24h trade counts; wallet skew uses distinct buyers vs sellers.');

@@ -7,14 +7,14 @@ import { innerSize, linear, MONO, PALETTE, text, wrap, type ChartMeta, type Fram
 
 /**
  * Liquidity vs turnover scatter, both axes log10. The dashed lines mark the
- * elevated and wash thresholds; anything above the top line is turning its
+ * watch and wash thresholds; anything above the top line is turning its
  * whole pool over more than 20 times a day, which real demand rarely does.
  * Dot radius encodes pool age (newer = smaller).
  */
 
 export const FLAG_COLOR: Record<WashFlag, string> = {
   organic: PALETTE.green,
-  elevated: PALETTE.amber,
+  watch: PALETTE.amber,
   wash: PALETTE.red,
   dust: PALETTE.axis,
 };
@@ -71,7 +71,7 @@ export function scatterChart(pools: readonly Pool[], meta: ChartMeta, width = 76
   }
   for (const [th, label, color] of [
     [t.washRatio, `wash > ${t.washRatio}x`, PALETTE.red],
-    [t.elevatedRatio, `elevated > ${t.elevatedRatio}x`, PALETTE.amber],
+    [t.watchRatio, `watch > ${t.watchRatio}x`, PALETTE.amber],
   ] as const) {
     const y = sy(Math.log10(th));
     parts.push(`<line class="threshold" x1="${f.margin.left}" x2="${f.margin.left + w}" y1="${y}" y2="${y}" stroke="${color}" stroke-dasharray="5 4" stroke-width="1.2"/>`);
@@ -86,11 +86,11 @@ export function scatterChart(pools: readonly Pool[], meta: ChartMeta, width = 76
   parts.push(
     `<text transform="translate(16 ${f.margin.top + h / 2}) rotate(-90)" fill="${PALETTE.muted}" font-size="11.5" text-anchor="middle">24h volume / liquidity (log)</text>`,
   );
-  const counts = { organic: 0, elevated: 0, wash: 0 } as Record<string, number>;
+  const counts = { organic: 0, watch: 0, wash: 0 } as Record<string, number>;
   for (const p of pts) counts[p.flag] = (counts[p.flag] ?? 0) + 1;
   let lx = f.margin.left;
   const ly = f.height - 30;
-  for (const k of ['organic', 'elevated', 'wash'] as const) {
+  for (const k of ['organic', 'watch', 'wash'] as const) {
     parts.push(`<circle cx="${lx + 5}" cy="${ly - 4}" r="5" fill="${FLAG_COLOR[k]}"/>`);
     parts.push(text(lx + 15, ly, `${k} ${counts[k] ?? 0}`, `fill="${PALETTE.muted}" font-size="11"`));
     lx += 110;

@@ -11,14 +11,24 @@ import { mergePools, parseMarkets, parsePoolList } from './parse';
  * exported brief show that tag, so a reader always knows what was live.
  */
 
+/** Category membership lists change slowly, so callers may cache them. */
+export interface Membership {
+  solana: string[];
+  exclude: string[];
+  sources: SourceRecord[];
+}
+
 export interface CollectOptions {
   transport: Transport;
   access?: ApiAccess;
   fallback?: Snapshot | null;
   fetch?: FetchOptions;
   now?: () => Date;
-  /** Pause between requests, to stay under keyless rate limits. */
-  spacingMs?: number;
+  /** Pause before each request, per provider, to stay under keyless rate limits. */
+  spacingMs?: number | { CoinGecko: number; GeckoTerminal: number };
+  /** Previously fetched membership lists; skips two requests when supplied. */
+  membership?: Membership | null;
+  onMembership?: (m: Membership) => void;
   onProgress?: (msg: string) => void;
 }
 
@@ -45,54 +55,62 @@ export function solanaFirstIds(solana: readonly string[], exclude: readonly stri
 export async function collectSnapshot(opts: CollectOptions): Promise<Snapshot> {
   const now = opts.now ?? (() => new Date());
   const sleep = opts.fetch?.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const spacing = opts.spacingMs ?? 0;
   const sources: SourceRecord[] = [];
   const poolLists: Pool[][] = [];
   const fb = opts.fallback ?? null;
   let first = true;
 
-  const pace = async () => {
-    if (!first && spacing > 0) await sleep(spacing);
+  const pace = async (provider: EndpointPair['provider']) => {
+    const s = opts.spacingMs;
+    const ms = typeof s === 'number' ? s : s ? s[provider] : 0;
+    if (!first && ms > 0) await sleep(ms);
     first = false;
+  };
+
+  /** Fetch one endpoint; on failure, run `onFail` (fixture fallback) or rethrow. */
+  const attempt = async <T>(ep: EndpointPair, parse: (body: unknown) => T, onFail: (() => T) | null): Promise<T> => {
+    await pace(ep.provider);
+    opts.onProgress?.(`Fetching ${ep.label}`);
+    try {
+      const res = await fetchJson(ep.requestUrl, opts.transport, opts.fetch);
+      const out = parse(res.body);
+      sources.push(record(ep, res.status, 'live', now().toISOString()));
+      return out;
+    } catch (err) {
+      if (!fb || !onFail) throw err;
+      const prev = fallbackSource(fb, ep);
+      sources.push(record(ep, prev?.status ?? 200, 'fixture', prev?.fetchedAt ?? fb.capturedAt));
+      return onFail();
+    }
   };
 
   for (const feed of POOL_FEEDS) {
     const ep = poolsEndpoint(feed, opts.access);
-    await pace();
-    opts.onProgress?.(`Fetching ${ep.label}`);
-    try {
-      const res = await fetchJson(ep.requestUrl, opts.transport, opts.fetch);
-      poolLists.push(parsePoolList(res.body, feed));
-      sources.push(record(ep, res.status, 'live', now().toISOString()));
-    } catch (err) {
-      if (!fb) throw err;
-      poolLists.push(fb.pools.filter((p) => p.feeds.includes(feed)).map((p) => ({ ...p, feeds: [feed] })));
-      const prev = fallbackSource(fb, ep);
-      sources.push(record(ep, prev?.status ?? 200, 'fixture', prev?.fetchedAt ?? fb.capturedAt));
-    }
+    poolLists.push(
+      await attempt(
+        ep,
+        (body) => parsePoolList(body, feed),
+        () => fb!.pools.filter((p) => p.feeds.includes(feed)).map((p) => ({ ...p, feeds: [feed] })),
+      ),
+    );
   }
 
-  // Solana-first membership list, used to keep cross-chain sectors honest.
+  // Solana-first membership set, used to keep cross-chain sectors honest.
   let solanaIds: Set<string> | null = null;
-  const membership: { ids: string[] | null; ep: EndpointPair }[] = [
-    { ids: null, ep: marketsEndpoint(SOLANA_ECOSYSTEM_CATEGORY, opts.access) },
-    { ids: null, ep: marketsEndpoint(EXCLUDE_ECOSYSTEM_CATEGORY, opts.access) },
-  ];
-  for (const m of membership) {
-    await pace();
-    opts.onProgress?.(`Fetching ${m.ep.label}`);
-    try {
-      const res = await fetchJson(m.ep.requestUrl, opts.transport, opts.fetch);
-      m.ids = parseMarkets(res.body).map((c) => c.id);
-      sources.push(record(m.ep, res.status, 'live', now().toISOString()));
-    } catch (err) {
-      if (!fb) throw err;
-      const prev = fallbackSource(fb, m.ep);
-      sources.push(record(m.ep, prev?.status ?? 200, 'fixture', prev?.fetchedAt ?? fb.capturedAt));
+  const cached = opts.membership;
+  if (cached && cached.solana.length > 0) {
+    solanaIds = solanaFirstIds(cached.solana, cached.exclude);
+    for (const s of cached.sources) sources.push({ ...s, origin: 'cached' });
+  } else {
+    const ecoEp = marketsEndpoint(SOLANA_ECOSYSTEM_CATEGORY, opts.access);
+    const exEp = marketsEndpoint(EXCLUDE_ECOSYSTEM_CATEGORY, opts.access);
+    const ids = (body: unknown) => parseMarkets(body).map((c) => c.id);
+    const solana = await attempt<string[] | null>(ecoEp, ids, () => null);
+    const exclude = await attempt<string[] | null>(exEp, ids, () => null);
+    if (solana && exclude) {
+      solanaIds = solanaFirstIds(solana, exclude);
+      opts.onMembership?.({ solana, exclude, sources: sources.slice(-2) });
     }
-  }
-  if (membership[0]!.ids && membership[1]!.ids) {
-    solanaIds = solanaFirstIds(membership[0]!.ids, membership[1]!.ids);
   }
 
   const sectors: SectorBasket[] = [];
@@ -107,20 +125,15 @@ export async function collectSnapshot(opts: CollectOptions): Promise<Snapshot> {
       sources.push(record(ep, prev?.status ?? 200, 'fixture', prev?.fetchedAt ?? fb.capturedAt));
       continue;
     }
-    await pace();
-    opts.onProgress?.(`Fetching ${ep.label}`);
-    try {
-      const res = await fetchJson(ep.requestUrl, opts.transport, opts.fetch);
-      let coins = parseMarkets(res.body);
-      if (def.intersectWithSolana && solanaIds) coins = intersectSolana(coins, solanaIds);
-      sectors.push({ sector: def.id, coins });
-      sources.push(record(ep, res.status, 'live', now().toISOString()));
-    } catch (err) {
-      if (!fbBasket || !fb) throw err;
-      sectors.push({ sector: def.id, coins: fbBasket.coins });
-      const prev = fallbackSource(fb, ep);
-      sources.push(record(ep, prev?.status ?? 200, 'fixture', prev?.fetchedAt ?? fb.capturedAt));
-    }
+    const coins = await attempt(
+      ep,
+      (body) => {
+        const all = parseMarkets(body);
+        return def.intersectWithSolana && solanaIds ? intersectSolana(all, solanaIds) : all;
+      },
+      fbBasket ? () => fbBasket.coins : null,
+    );
+    sectors.push({ sector: def.id, coins });
   }
 
   return {
@@ -133,9 +146,10 @@ export async function collectSnapshot(opts: CollectOptions): Promise<Snapshot> {
   };
 }
 
+/** Share of sources fetched live in this run or from a recent live cache. */
 export function liveShare(snapshot: Snapshot): number {
   if (snapshot.sources.length === 0) return 0;
-  return snapshot.sources.filter((s) => s.origin === 'live').length / snapshot.sources.length;
+  return snapshot.sources.filter((s) => s.origin !== 'fixture').length / snapshot.sources.length;
 }
 
 /** Cheap structural check for snapshots loaded from disk or localStorage. */

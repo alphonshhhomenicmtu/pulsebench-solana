@@ -10,10 +10,11 @@ import { innerSize, linear, MONO, PALETTE, text, wrap, type ChartMeta, type Fram
  */
 export function rotationChart(rows: readonly SectorRow[], meta: ChartMeta, width = 760): string {
   const rowH = 46;
-  const f: Frame = { width, height: 120 + rows.length * rowH + 40, margin: { top: 96, right: 210, bottom: 48, left: 150 } };
+  const f: Frame = { width, height: 120 + rows.length * rowH + 40, margin: { top: 96, right: 190, bottom: 48, left: 150 } };
   const { w } = innerSize(f);
   const maxShare = Math.max(0.05, ...rows.map((r) => Math.max(r.volumeShare, r.mcapShare)));
-  const x = linear([0, maxShare], [0, w]);
+  // Leave room after the longest bar for its percentage label.
+  const x = linear([0, maxShare], [0, w - 64]);
   const parts: string[] = [];
 
   parts.push(text(f.margin.left, 84, 'Share of combined sector total', `fill="${PALETTE.muted}" font-size="11"`));

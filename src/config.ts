@@ -7,8 +7,8 @@ import type { SectorDefinition } from './types';
 export const THRESHOLDS = {
   /** Vol/Liq above this is flagged as likely wash or bot churn. */
   washRatio: 20,
-  /** Vol/Liq above this (but below washRatio) is "elevated". */
-  elevatedRatio: 5,
+  /** Vol/Liq above this (but below washRatio) is "watch". */
+  watchRatio: 5,
   /** Pools with less liquidity than this are dust: ratios on them are noise. */
   dustLiquidityUsd: 1_000,
   /** Minimum liquidity for a pool to count as "alive". */

@@ -17,8 +17,8 @@ export interface Pool {
   address: string;
   name: string;
   dex: string;
-  baseTokenAddress: string;
-  quoteTokenAddress: string;
+  baseMint: string;
+  quoteMint: string;
   createdAt: string | null;
   reserveUsd: number;
   fdvUsd: number | null;
@@ -58,7 +58,8 @@ export interface SectorBasket {
   coins: MarketCoin[];
 }
 
-export type SourceOrigin = 'live' | 'fixture';
+/** live = fetched in this run; cached = fetched live earlier and reused (membership lists only); fixture = archived snapshot. */
+export type SourceOrigin = 'live' | 'cached' | 'fixture';
 
 /** One fetched endpoint, recorded for the citation block. API keys are never stored here. */
 export interface SourceRecord {

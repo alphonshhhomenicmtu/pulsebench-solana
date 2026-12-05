@@ -1,7 +1,7 @@
 # PulseBench Solana research note
 
 Snapshot (UTC): 2026-12-05T11:14:52.000Z  
-SHA-256: `2576b065dfb8feb050bc44b90fbddf0526dfec7fdf116a24241a33ba0dd5fa6b`  
+SHA-256: `0b2a85607699f897439cda9c07b4687becb7d29feab7e97859d71e579c36cd9b`  
 Network: Solana
 
 ## Key findings
@@ -35,7 +35,7 @@ Network: Solana
 
 ## Wash-volume screen
 
-Organic 26, elevated 14, wash 11, dust (excluded) 7, churn suspects 3.
+Organic 26, watch 14, wash 11, dust (excluded) 7, churn suspects 3.
 
 | Pool | DEX | Liquidity | 24h volume | Vol/Liq |
 |---|---|---:|---:|---:|
@@ -57,7 +57,7 @@ Organic 26, elevated 14, wash 11, dust (excluded) 7, churn suspects 3.
 
 ## Method
 
-- Wash flag: 24h volume / liquidity > 20x (elevated above 5x). Pools under $1.0K liquidity are excluded as dust.
+- Wash flag: 24h volume / liquidity > 20x (watch above 5x). Pools under $1.0K liquidity are excluded as dust.
 - Alive: liquidity >= $5.0K and >= 5 trades in the last hour. Survival is point-in-time; pools that already died are not in the feeds.
 - Sectors: CoinGecko categories decentralized-finance-defi, liquid-staked-sol, solana-meme-coins, depin, real-world-assets-rwa. DeFi, DePIN and RWA are limited to solana-ecosystem minus ethereum-ecosystem (top 250 each).
 - Skew: (buys - sells) / (buys + sells) on 24h trade counts; wallet skew uses distinct buyers vs sellers.

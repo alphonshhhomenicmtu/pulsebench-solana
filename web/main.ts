@@ -1,6 +1,6 @@
 import './styles.css';
 import { THRESHOLDS, ATTRIBUTION, type Thresholds } from '../src/config';
-import { collectSnapshot, isSnapshot, liveShare } from '../src/data/snapshot';
+import { collectSnapshot, isSnapshot, liveShare, type Membership } from '../src/data/snapshot';
 import { browserTransport } from '../src/data/http';
 import { accessMode, maskKey, type ApiAccess, type ApiPlan } from '../src/data/endpoints';
 import { baselineFor, HISTORY_KEY, parseHistory, pushHistory, toEntry } from '../src/data/history';
@@ -20,6 +20,27 @@ const KEY_STORE = 'pulsebench.cgkey';
 const PLAN_STORE = 'pulsebench.cgplan';
 const CACHE_STORE = 'pulsebench.lastLive.v1';
 const CACHE_MAX_AGE_MS = 10 * 60_000;
+const MEMBERSHIP_STORE = 'pulsebench.membership.v1';
+const MEMBERSHIP_MAX_AGE_MS = 24 * 3_600_000;
+
+/** Category membership barely moves day to day; caching it saves two rate-limited calls. */
+function loadMembership(mode: string): Membership | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(`${MEMBERSHIP_STORE}.${mode}`) ?? 'null') as { at: number; m: Membership } | null;
+    if (v && Date.now() - v.at < MEMBERSHIP_MAX_AGE_MS && Array.isArray(v.m?.solana)) return v.m;
+  } catch {
+    /* corrupt cache: refetch */
+  }
+  return null;
+}
+
+function saveMembership(mode: string, m: Membership) {
+  try {
+    localStorage.setItem(`${MEMBERSHIP_STORE}.${mode}`, JSON.stringify({ at: Date.now(), m }));
+  } catch {
+    /* storage full */
+  }
+}
 
 interface State {
   snapshot: Snapshot | null;
@@ -178,7 +199,7 @@ function renderDateline(s: Snapshot, b: Brief) {
   const mode = accessMode(access());
   $('#dateline')!.innerHTML = `
     <div><span class="badge ${cls}">${label}</span> &nbsp;<span class="badge">${mode === 'keyless' ? 'NO KEY' : mode.toUpperCase() + ' KEY'}</span></div>
-    <div>Snapshot <b>${escapeHtml(s.capturedAt.replace('.000Z', 'Z'))}</b> UTC</div>
+    <div>Snapshot <b>${escapeHtml(s.capturedAt.replace(/\.\d{3}Z$/, 'Z'))}</b> UTC</div>
     <div>sha256 <b>${b.digest.slice(0, 16)}...</b></div>`;
 }
 
@@ -271,7 +292,7 @@ async function renderNote(s: Snapshot, b: Brief) {
   $('#verify')!.innerHTML = `
     <div class="row"><span>Snapshot digest</span><span class="digest">${b.digest}</span></div>
     <div class="row"><span>Citations</span><span class="${problems.length ? 'neg' : 'ok'}">${problems.length ? escapeHtml(problems.join('; ')) : `${b.sources.length} endpoints cited, attribution present`}</span></div>
-    <div class="row"><span>Live sources</span><span>${s.sources.filter((x) => x.origin === 'live').length} of ${s.sources.length}</span></div>
+    <div class="row"><span>Live sources</span><span>${s.sources.filter((x) => x.origin !== 'fixture').length} of ${s.sources.length}</span></div>
     <div class="row"><span>Devnet memo</span><span>${escapeHtml(memo.slice(0, 40))}...</span></div>
     ${att ? `<div class="row"><span>Attested</span><span><a href="${explorerTxUrl(att.signature)}" target="_blank" rel="noopener">${shortAddr(att.signature)}</a> by ${shortAddr(att.wallet)}</span></div>` : ''}
     <div class="actions">
@@ -309,7 +330,7 @@ function renderMethod(s: Snapshot) {
   const t = state.thresholds;
   $('#method')!.innerHTML = `
     <p><b>Pools.</b> Trending, new and top Solana pools, merged by address. Without a key they come from the public GeckoTerminal API; with a CoinGecko key they come from the CoinGecko onchain endpoints, which serve the same data.</p>
-    <p><b>Wash screen.</b> 24h volume divided by pool liquidity. Above ${t.washRatio}x is flagged wash, above ${t.elevatedRatio}x elevated. Pools under ${usd(t.dustLiquidityUsd, 0)} are excluded because the ratio is meaningless on dust.</p>
+    <p><b>Wash screen.</b> 24h volume divided by pool liquidity. Above ${t.washRatio}x is flagged wash, above ${t.watchRatio}x watch. Pools under ${usd(t.dustLiquidityUsd, 0)} are excluded because the ratio is meaningless on dust.</p>
     <p><b>Survival.</b> A pool is alive with at least ${usd(t.aliveLiquidityUsd, 0)} of liquidity and ${t.aliveTradesH1} trades in the last hour; fading with at least ${usd(t.dustLiquidityUsd, 0)}; otherwise dead. Bucketed by age since pool creation.</p>
     <p><b>Concentration.</b> Gini coefficient and HHI over pool liquidity. Gini 0 means equal pools; close to 1 means a few pools hold everything.</p>
     <p><b>Sectors.</b> CoinGecko categories for DeFi, Liquid Staked SOL, Solana Meme, DePIN and RWA. DeFi, DePIN and RWA keep only coins tagged solana-ecosystem and not ethereum-ecosystem, so bridged multichain tokens do not drown out Solana projects.</p>
@@ -352,12 +373,15 @@ async function refresh() {
       transport: browserTransport,
       access: access(),
       fallback: state.fixture,
-      spacingMs: mode === 'keyless' ? 1600 : 250,
-      fetch: { retries: 2, baseDelayMs: 2500 },
+      // The keyless CoinGecko tier allows only a few calls a minute, so space them out.
+      spacingMs: mode === 'keyless' ? { CoinGecko: 4500, GeckoTerminal: 1200 } : 250,
+      fetch: { retries: 2, baseDelayMs: mode === 'keyless' ? 9000 : 2000, maxDelayMs: 20_000 },
+      membership: loadMembership(mode),
+      onMembership: (m) => saveMembership(mode, m),
       onProgress: setStatus,
     });
     state.snapshot = snap;
-    const live = snap.sources.filter((x) => x.origin === 'live').length;
+    const live = snap.sources.filter((x) => x.origin !== 'fixture').length;
     setStatus(`${live}/${snap.sources.length} endpoints live`);
     if (live > 0) {
       localStorage.setItem(HISTORY_KEY, JSON.stringify(pushHistory(parseHistory(localStorage.getItem(HISTORY_KEY)), toEntry(snap))));
@@ -439,7 +463,12 @@ async function boot() {
   try {
     const res = await fetch('./fixtures/snapshot.json');
     const json = await res.json();
-    if (isSnapshot(json)) state.fixture = json;
+    if (isSnapshot(json)) {
+      state.fixture = json;
+      // The archived snapshot is a real earlier capture, so it doubles as the
+      // first baseline for the retention ledger.
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(pushHistory(parseHistory(localStorage.getItem(HISTORY_KEY)), toEntry(json))));
+    }
   } catch {
     /* no fixture: live only */
   }

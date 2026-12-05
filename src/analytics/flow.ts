@@ -42,7 +42,7 @@ export function traderUpperBound(pool: Pool, window: TxWindow = 'h24'): number {
   return t.buyers + t.sellers;
 }
 
-export type WashFlag = 'dust' | 'organic' | 'elevated' | 'wash';
+export type WashFlag = 'dust' | 'organic' | 'watch' | 'wash';
 
 export function volumeToLiquidity(pool: Pool): number {
   if (pool.reserveUsd <= 0) return pool.volumeUsd.h24 > 0 ? Number.POSITIVE_INFINITY : 0;
@@ -60,7 +60,7 @@ export function washFlag(pool: Pool, t: Thresholds = THRESHOLDS): WashFlag {
   if (pool.reserveUsd < t.dustLiquidityUsd) return 'dust';
   const r = volumeToLiquidity(pool);
   if (r > t.washRatio) return 'wash';
-  if (r > t.elevatedRatio) return 'elevated';
+  if (r > t.watchRatio) return 'watch';
   return 'organic';
 }
 
@@ -72,7 +72,7 @@ export interface WashSummary {
   screened: number;
   dust: number;
   organic: number;
-  elevated: number;
+  watch: number;
   wash: number;
   churnSuspects: number;
   /** Share of screened (non-dust) 24h volume that sits in wash-flagged pools. */
@@ -80,7 +80,7 @@ export interface WashSummary {
 }
 
 export function summarizeWash(pools: readonly Pool[], t: Thresholds = THRESHOLDS): WashSummary {
-  const s: WashSummary = { screened: 0, dust: 0, organic: 0, elevated: 0, wash: 0, churnSuspects: 0, washVolumeShare: 0 };
+  const s: WashSummary = { screened: 0, dust: 0, organic: 0, watch: 0, wash: 0, churnSuspects: 0, washVolumeShare: 0 };
   let screenedVol = 0;
   let washVol = 0;
   for (const p of pools) {

@@ -95,7 +95,7 @@ table.data th:first-child, table.data td:first-child, table.data td.l, table.dat
 table.data td.mono { font-family: var(--mono); font-size: 12px; }
 .flag { font: 500 10.5px var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 1px 6px; border-radius: 2px; }
 .flag.wash { color: var(--red); border: 1px solid #6b2b26; }
-.flag.elevated { color: var(--amber); border: 1px solid #6b5220; }
+.flag.watch { color: var(--amber); border: 1px solid #6b5220; }
 .flag.organic { color: var(--green); border: 1px solid #2a5a45; }
 .pos { color: var(--green); }
 .neg { color: var(--red); }
