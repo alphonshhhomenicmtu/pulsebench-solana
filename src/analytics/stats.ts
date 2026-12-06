@@ -77,3 +77,19 @@ export function weightedMean(pairs: readonly { value: number | null; weight: num
   }
   return wsum === 0 ? null : acc / wsum;
 }
+
+/**
+ * Exact Wilson score confidence interval for a binomial proportion k / n in [0, 1].
+ * Well-behaved for small cohorts and boundary rates (0% or 100%).
+ */
+export function wilsonInterval(successes: number, total: number, z = 1.959964): [number, number] | null {
+  if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(successes)) return null;
+  const n = Math.floor(total);
+  const k = Math.max(0, Math.min(n, Math.floor(successes)));
+  const p = k / n;
+  const z2 = z * z;
+  const denom = 1 + z2 / n;
+  const center = (p + z2 / (2 * n)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / denom;
+  return [Math.max(0, center - half), Math.min(1, center + half)];
+}

@@ -49,7 +49,8 @@ export function backoffDelay(attempt: number, base: number, max: number, retryAf
 
 export const browserTransport: Transport = async (url) => {
   try {
-    const res = await fetch(url, { headers: { accept: 'application/json' } });
+    // Keep public GET requests CORS-simple (no extra headers => zero OPTIONS preflight).
+    const res = await fetch(url);
     const ra = res.headers.get('retry-after');
     let body: unknown = null;
     try {

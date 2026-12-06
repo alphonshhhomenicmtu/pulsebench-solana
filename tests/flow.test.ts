@@ -9,6 +9,7 @@ import {
   volumeToLiquidity,
   walletSkew,
   washFlag,
+  washSensitivity,
 } from '../src/analytics/flow';
 import { pool } from './fixtures';
 
@@ -94,5 +95,20 @@ describe('wash-volume screen', () => {
     expect(isChurnSuspect(churn)).toBe(true);
     expect(isChurnSuspect(normal)).toBe(false);
     expect(isChurnSuspect(pool({ reserve: 10, h24: [3000, 3000, 1, 1] }))).toBe(false);
+  });
+
+  it('produces monotonically non-increasing flagged pool shares across 10x–50x wash cutoffs', () => {
+    const pools = [
+      pool({ reserve: 10_000, vol24: 600_000 }), // 60x
+      pool({ reserve: 10_000, vol24: 250_000 }), // 25x
+      pool({ reserve: 10_000, vol24: 120_000 }), // 12x
+      pool({ reserve: 10_000, vol24: 30_000 }),  // 3x
+      pool({ reserve: 100, vol24: 9_000_000 }),  // dust (excluded)
+    ];
+    const sweep = washSensitivity(pools, [10, 15, 20, 30, 50]);
+    expect(sweep.map((r) => r.flagged)).toEqual([3, 2, 2, 1, 1]);
+    for (let i = 1; i < sweep.length; i++) {
+      expect(sweep[i]!.flaggedShare).toBeLessThanOrEqual(sweep[i - 1]!.flaggedShare);
+    }
   });
 });

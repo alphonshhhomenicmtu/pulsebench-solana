@@ -95,3 +95,29 @@ export function summarizeWash(pools: readonly Pool[], t: Thresholds = THRESHOLDS
   s.washVolumeShare = screenedVol > 0 ? washVol / screenedVol : 0;
   return s;
 }
+
+export interface WashSensitivityRow {
+  cutoff: number;
+  flagged: number;
+  screened: number;
+  flaggedShare: number;
+}
+
+/** Sweep wash-turnover cutoffs (e.g. 10x–50x) over non-dust pools to expose threshold sensitivity. */
+export function washSensitivity(
+  pools: readonly Pool[],
+  cutoffs: readonly number[] = [10, 15, 20, 30, 50],
+  t: Thresholds = THRESHOLDS,
+): WashSensitivityRow[] {
+  const screened = pools.filter((p) => p.reserveUsd >= t.dustLiquidityUsd);
+  const ratios = screened.map((p) => volumeToLiquidity(p));
+  return cutoffs.map((cutoff) => {
+    const flagged = ratios.filter((r) => r > cutoff).length;
+    return {
+      cutoff,
+      flagged,
+      screened: screened.length,
+      flaggedShare: screened.length > 0 ? flagged / screened.length : 0,
+    };
+  });
+}

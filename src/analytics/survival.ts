@@ -1,6 +1,6 @@
 import { AGE_BUCKETS, THRESHOLDS, type Thresholds } from '../config';
 import type { Pool } from '../types';
-import { median } from './stats';
+import { median, wilsonInterval } from './stats';
 
 /**
  * Survival cohorts.
@@ -47,6 +47,8 @@ export interface CohortRow {
   dead: number;
   /** alive / pools, or null for an empty bucket. */
   aliveRate: number | null;
+  /** 95% Wilson score confidence interval for aliveRate, or null for an empty bucket. */
+  aliveCi95: [number, number] | null;
   medianLiquidityUsd: number;
   /** Median h24 price change, as a crude "did early buyers keep value" read. */
   medianChange24hPct: number;
@@ -78,6 +80,7 @@ export function survivalCohorts(pools: readonly Pool[], at: Date, t: Thresholds 
       fading,
       dead,
       aliveRate: ps.length ? alive / ps.length : null,
+      aliveCi95: wilsonInterval(alive, ps.length),
       medianLiquidityUsd: median(ps.map((p) => p.reserveUsd)),
       medianChange24hPct: median(ps.map((p) => p.priceChangePct.h24)),
     };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clean, gini, hhi, median, quantile, sum, topShare, weightedMean } from '../src/analytics/stats';
+import { clean, gini, hhi, median, quantile, sum, topShare, weightedMean, wilsonInterval } from '../src/analytics/stats';
 
 /** Deterministic PRNG so the property tests are reproducible. */
 function rng(seed: number) {
@@ -111,5 +111,21 @@ describe('quantile, median, weightedMean', () => {
   it('clean and sum handle junk', () => {
     expect(clean([1, -1, Number.NaN, 2])).toEqual([1, 2]);
     expect(sum([])).toBe(0);
+  });
+
+  it('computes bounded 95% Wilson score confidence intervals including 0% and 100% edge cases', () => {
+    expect(wilsonInterval(0, 0)).toBeNull();
+    const zero = wilsonInterval(0, 20)!;
+    expect(zero[0]).toBe(0);
+    expect(zero[1]).toBeGreaterThan(0.1);
+    expect(zero[1]).toBeLessThan(0.2);
+
+    const full = wilsonInterval(20, 20)!;
+    expect(full[0]).toBeGreaterThan(0.8);
+    expect(full[1]).toBe(1);
+
+    const mid = wilsonInterval(50, 100)!;
+    expect(mid[0]).toBeCloseTo(0.4038, 3);
+    expect(mid[1]).toBeCloseTo(0.5962, 3);
   });
 });

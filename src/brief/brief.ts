@@ -1,7 +1,7 @@
 import { ATTRIBUTION, SECTORS, THRESHOLDS, type Thresholds } from '../config';
 import { buildReport, type CohortReport } from '../analytics/report';
 import { rankByAttention, rotationSignal } from '../analytics/rotation';
-import { volumeToLiquidity, washFlag } from '../analytics/flow';
+import { tradeSkew, volumeToLiquidity, walletSkew, washFlag } from '../analytics/flow';
 import { escapeHtml, mdCell, pct, ratio, signedPct, signedPts, usd } from '../format';
 import type { Snapshot, SourceRecord } from '../types';
 import { digestOf } from './digest';
@@ -78,17 +78,26 @@ export function toMarkdown(b: Omit<Brief, 'markdown' | 'html' | 'json'>, snapsho
     );
   }
   lines.push('', '## Pool survival by age', '');
-  lines.push('| Age | Pools | Alive | Fading | Dead | Alive rate | Median liquidity | Median 24h price |');
+  lines.push('| Age | Pools | Alive | Fading | Dead | Alive rate (95% Wilson CI) | Median liquidity | Median 24h price |');
   lines.push('|---|---:|---:|---:|---:|---:|---:|---:|');
   for (const c of r.survival) {
-    lines.push(`| ${c.label} | ${c.pools} | ${c.alive} | ${c.fading} | ${c.dead} | ${pct(c.aliveRate, 0)} | ${usd(c.medianLiquidityUsd)} | ${signedPct(c.medianChange24hPct)} |`);
+    const aliveCell = c.aliveCi95
+      ? `${pct(c.aliveRate, 0)} (${pct(c.aliveCi95[0], 0)}–${pct(c.aliveCi95[1], 0)})`
+      : pct(c.aliveRate, 0);
+    lines.push(`| ${c.label} | ${c.pools} | ${c.alive} | ${c.fading} | ${c.dead} | ${aliveCell} | ${usd(c.medianLiquidityUsd)} | ${signedPct(c.medianChange24hPct)} |`);
   }
   lines.push('', '## Wash-volume screen', '');
   const flagged = snapshot.pools
     .filter((p) => washFlag(p, r.thresholds) === 'wash')
     .sort((a, b) => volumeToLiquidity(b) - volumeToLiquidity(a))
     .slice(0, 8);
-  lines.push(`Organic ${r.wash.organic}, watch ${r.wash.watch}, wash ${r.wash.wash}, dust (excluded) ${r.wash.dust}, churn suspects ${r.wash.churnSuspects}.`, '');
+  lines.push(`Organic ${r.wash.organic}, watch ${r.wash.watch}, wash ${r.wash.wash}, dust (excluded) ${r.wash.dust}, churn suspects ${r.wash.churnSuspects}.`);
+  if (r.washSensitivity.length > 0 && r.wash.screened > 0) {
+    const sens = r.washSensitivity.map((s) => `${s.cutoff}x: ${s.flagged}/${s.screened} (${pct(s.flaggedShare, 0)})`).join(', ');
+    lines.push(`Threshold sensitivity: ${sens}.`, '');
+  } else {
+    lines.push('');
+  }
   if (flagged.length) {
     lines.push('| Pool | DEX | Liquidity | 24h volume | Vol/Liq |', '|---|---|---:|---:|---:|');
     for (const p of flagged) {
@@ -106,7 +115,7 @@ export function toMarkdown(b: Omit<Brief, 'markdown' | 'html' | 'json'>, snapsho
   lines.push(`- Alive: liquidity >= ${usd(r.thresholds.aliveLiquidityUsd)} and >= ${r.thresholds.aliveTradesH1} trades in the last hour. Survival is point-in-time; pools that already died are not in the feeds.`);
   lines.push(`- Sectors: CoinGecko categories ${SECTORS.map((s) => s.category).join(', ')}. DeFi, DePIN and RWA are limited to solana-ecosystem minus ethereum-ecosystem (top 250 each).`);
   lines.push('- Skew: (buys - sells) / (buys + sells) on 24h trade counts; wallet skew uses distinct buyers vs sellers.');
-  lines.push('- Digest: SHA-256 over canonical JSON of the snapshot (sorted keys, numbers rounded to 1e-8).');
+  lines.push('- Digest & attestation scope: SHA-256 over canonical JSON of the snapshot (sorted keys, numbers rounded to 1e-8). Devnet SPL Memo proves tamper-evident editorial provenance of the snapshot digest, not upstream RPC truth.');
   lines.push('', '## Sources', '');
   for (const s of b.sources) lines.push(`- ${sourceLine(s)}: ${s.url}`);
   lines.push('', `${ATTRIBUTION.text} - ${ATTRIBUTION.url}`, '');
@@ -182,4 +191,33 @@ export function citationProblems(b: Pick<Brief, 'markdown' | 'sources' | 'digest
     if (/x_cg_(demo|pro)_api_key/i.test(s.url)) problems.push(`source leaks an API key: ${s.label}`);
   }
   return problems;
+}
+
+function csvCell(value: string | number): string {
+  const s = String(value);
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+/** Export screened pools as RFC-4180 CSV with formula-injection protection for analyst workflows. */
+export function poolsToCsv(snapshot: Snapshot, thresholds: Thresholds = THRESHOLDS): string {
+  const header = ['address', 'pool', 'dex', 'reserve_usd', 'volume_24h_usd', 'vol_to_liq', 'trade_skew', 'wallet_skew', 'flag', 'created_at'];
+  const rows = [...snapshot.pools]
+    .sort((a, b) => volumeToLiquidity(b) - volumeToLiquidity(a))
+    .map((p) => {
+      const vl = volumeToLiquidity(p);
+      return [
+        csvCell(p.address),
+        csvCell(p.name),
+        csvCell(p.dex),
+        csvCell(Number(p.reserveUsd.toFixed(2))),
+        csvCell(Number(p.volumeUsd.h24.toFixed(2))),
+        csvCell(Number.isFinite(vl) ? Number(vl.toFixed(4)) : 'inf'),
+        csvCell(Number(tradeSkew(p).toFixed(4))),
+        csvCell(Number(walletSkew(p).toFixed(4))),
+        csvCell(washFlag(p, thresholds)),
+        csvCell(p.createdAt ?? ''),
+      ].join(',');
+    });
+  return [header.join(','), ...rows].join('\n') + '\n';
 }

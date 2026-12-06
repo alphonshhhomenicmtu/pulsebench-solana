@@ -1,6 +1,6 @@
 import { THRESHOLDS, type Thresholds } from '../config';
 import type { Pool, Snapshot } from '../types';
-import { summarizeWash, tradeSkew, walletSkew, type WashSummary } from './flow';
+import { summarizeWash, tradeSkew, walletSkew, washSensitivity, type WashSensitivityRow, type WashSummary } from './flow';
 import { sectorRows, type SectorRow } from './rotation';
 import { gini, hhi, median, sum, topShare } from './stats';
 import { survivalCohorts, type CohortRow } from './survival';
@@ -33,6 +33,7 @@ export interface CohortReport {
   concentration: ConcentrationReport;
   flow: FlowReport;
   wash: WashSummary;
+  washSensitivity: WashSensitivityRow[];
   survival: CohortRow[];
   sectors: SectorRow[];
   thresholds: Thresholds;
@@ -77,6 +78,7 @@ export function buildReport(snapshot: Snapshot, t: Thresholds = THRESHOLDS): Coh
     concentration: concentration(snapshot.pools),
     flow: flowReport(snapshot.pools, t),
     wash: summarizeWash(snapshot.pools, t),
+    washSensitivity: washSensitivity(snapshot.pools, [10, 15, 20, 30, 50], t),
     survival: survivalCohorts(snapshot.pools, at, t),
     sectors: sectorRows(snapshot.sectors),
     thresholds: t,

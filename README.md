@@ -95,11 +95,17 @@ npm run dev          # http://localhost:5173, live data, no key needed
 Other commands:
 
 ```bash
-npm test             # 119 Vitest unit and invariant tests
+npm test             # 123 Vitest unit and invariant tests
 npm run typecheck    # strict TypeScript
 npm run build        # static site in dist/
 npm run snapshot     # capture a live snapshot + research note into ./snapshots/
 ```
+
+### 60-Second Judge Verification
+
+1. **Interactive Thresholds & Honest Provenance:** Open the [Live Observatory](https://alphonshhhomenicmtu.github.io/pulsebench-solana/) (zero API key required; or append `?fixture=1` for instant archived-snapshot determinism) and drag the **Wash line** (`5x–60x`) and **Alive floor** (`$1K–$50K`) sliders to watch all KPIs, SVG charts, and auto-written findings recompute live.
+2. **Statistical Rigor & Newsroom Exports:** Scroll to **Research note** to inspect 95% Wilson survival confidence intervals, `10x–50x` wash-turnover sensitivity, and 1-click `.md`, `.json`, `.html`, `.csv`, and standalone credited `.svg` exports.
+3. **Verifiable SHA-256 Digest & Solana Devnet Memo v2:** Click **Recompute digest** to confirm canonical JSON SHA-256 integrity, inspect the linked SPL Memo v2 program [`MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`](https://explorer.solana.com/address/MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr?cluster=devnet), or run `npm test` locally (`123/123` passing).
 
 Optional key (copy `.env.example` to `.env`, or export the variables):
 
@@ -128,7 +134,7 @@ Charts export as self-contained SVG (one click for a file, one for embed code). 
 
 ## Tests
 
-119 tests across 10 files, all passing:
+123 tests across 10 files, all passing:
 
 - **Statistics:** Gini equals 0 on equal shares, hits (n-1)/n on a monopoly, stays within [0, 1] on 500 seeded random distributions, is order and scale invariant and obeys Pigou-Dalton transfers; HHI within [1/n, 1]; quantiles.
 - **Wash and orderflow:** exact threshold boundaries, the dust exclusion, custom thresholds, skew antisymmetry and bounds, churn detection.

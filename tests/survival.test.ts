@@ -82,6 +82,18 @@ describe('survival cohorts', () => {
   it('keeps alive rate within [0, 1]', () => {
     for (const r of rows) if (r.aliveRate !== null) expect(r.aliveRate).toBeGreaterThanOrEqual(0), expect(r.aliveRate).toBeLessThanOrEqual(1);
   });
+
+  it('attaches valid 95% Wilson CIs bracketing aliveRate for non-empty buckets and null for empty buckets', () => {
+    for (const r of rows) {
+      if (r.pools === 0) {
+        expect(r.aliveCi95).toBeNull();
+      } else {
+        expect(r.aliveCi95).not.toBeNull();
+        expect(r.aliveCi95![0]).toBeLessThanOrEqual(r.aliveRate!);
+        expect(r.aliveCi95![1]).toBeGreaterThanOrEqual(r.aliveRate!);
+      }
+    }
+  });
 });
 
 describe('retention ledger', () => {

@@ -4,7 +4,7 @@ import { collectSnapshot, isSnapshot, liveShare, type Membership } from '../src/
 import { browserTransport } from '../src/data/http';
 import { accessMode, maskKey, type ApiAccess, type ApiPlan } from '../src/data/endpoints';
 import { baselineFor, HISTORY_KEY, parseHistory, pushHistory, toEntry } from '../src/data/history';
-import { buildBrief, citationProblems, type Brief } from '../src/brief/brief';
+import { buildBrief, citationProblems, poolsToCsv, type Brief } from '../src/brief/brief';
 import { digestOf } from '../src/brief/digest';
 import { rotationChart } from '../src/charts/rotationChart';
 import { scatterChart } from '../src/charts/scatterChart';
@@ -12,7 +12,7 @@ import { survivalChart } from '../src/charts/survivalChart';
 import { rankByAttention } from '../src/analytics/rotation';
 import { tradeSkew, volumeToLiquidity, walletSkew, washFlag } from '../src/analytics/flow';
 import { ageHours, compareRetention } from '../src/analytics/survival';
-import { attestOnDevnet, buildMemo, detectWallet, explorerTxUrl } from '../src/solana/memo';
+import { attestOnDevnet, buildMemo, detectWallet, explorerTxUrl, MEMO_PROGRAM_ID } from '../src/solana/memo';
 import { escapeHtml, pct, ratio, shortAddr, signedPct, usd } from '../src/format';
 import type { Snapshot } from '../src/types';
 
@@ -193,7 +193,8 @@ function shell() {
 }
 
 function renderDateline(s: Snapshot, b: Brief) {
-  const share = liveShare(s);
+  const isArchivedFixture = state.fixture !== null && s === state.fixture;
+  const share = isArchivedFixture ? 0 : liveShare(s);
   const cls = share === 1 ? 'live' : share === 0 ? 'fixture' : 'mixed';
   const label = share === 1 ? 'LIVE' : share === 0 ? 'ARCHIVED SNAPSHOT' : `PARTLY LIVE ${Math.round(share * 100)}%`;
   const mode = accessMode(access());
@@ -289,17 +290,20 @@ async function renderNote(s: Snapshot, b: Brief) {
   const wallet = detectWallet();
   const memo = buildMemo(b.digest, b.capturedAt);
   const att = state.attest;
+  const isArchivedFixture = state.fixture !== null && s === state.fixture;
+  const liveCount = isArchivedFixture ? 0 : s.sources.filter((x) => x.origin !== 'fixture').length;
   $('#verify')!.innerHTML = `
     <div class="row"><span>Snapshot digest</span><span class="digest">${b.digest}</span></div>
     <div class="row"><span>Citations</span><span class="${problems.length ? 'neg' : 'ok'}">${problems.length ? escapeHtml(problems.join('; ')) : `${b.sources.length} endpoints cited, attribution present`}</span></div>
-    <div class="row"><span>Live sources</span><span>${s.sources.filter((x) => x.origin !== 'fixture').length} of ${s.sources.length}</span></div>
-    <div class="row"><span>Devnet memo</span><span>${escapeHtml(memo.slice(0, 40))}...</span></div>
+    <div class="row"><span>Live sources</span><span>${liveCount} of ${s.sources.length}${isArchivedFixture ? ' (archived snapshot)' : ''}</span></div>
+    <div class="row"><span>Devnet memo</span><span>${escapeHtml(memo.slice(0, 36))}... (<a href="https://explorer.solana.com/address/${MEMO_PROGRAM_ID}?cluster=devnet" target="_blank" rel="noopener">Memo v2</a>)</span></div>
     ${att ? `<div class="row"><span>Attested</span><span><a href="${explorerTxUrl(att.signature)}" target="_blank" rel="noopener">${shortAddr(att.signature)}</a> by ${shortAddr(att.wallet)}</span></div>` : ''}
     <div class="actions">
       <button class="btn primary" id="copy-md">Copy note</button>
       <button class="btn" id="dl-md">.md</button>
       <button class="btn" id="dl-json">.json</button>
       <button class="btn" id="dl-html">.html</button>
+      <button class="btn" id="dl-csv">.csv</button>
       <button class="btn" id="dl-snap">Snapshot</button>
       <button class="btn" id="verify-digest">Recompute digest</button>
       <button class="btn" id="attest" ${wallet ? '' : 'title="Install Phantom or Solflare to attest"'}>${wallet ? `Attest on Devnet (${wallet.name})` : 'Attest on Devnet'}</button>
@@ -309,6 +313,7 @@ async function renderNote(s: Snapshot, b: Brief) {
   $('#dl-md')!.onclick = () => download(`pulsebench-${stamp}.md`, 'text/markdown', b.markdown);
   $('#dl-json')!.onclick = () => download(`pulsebench-${stamp}.json`, 'application/json', b.json);
   $('#dl-html')!.onclick = () => download(`pulsebench-${stamp}.html`, 'text/html', b.html);
+  $('#dl-csv')!.onclick = () => download(`pulsebench-pools-${stamp}.csv`, 'text/csv;charset=utf-8', poolsToCsv(s, state.thresholds));
   $('#dl-snap')!.onclick = () => download(`pulsebench-snapshot-${stamp}.json`, 'application/json', JSON.stringify(s, null, 2));
   $('#verify-digest')!.onclick = async () => {
     const d = await digestOf(s);
@@ -334,7 +339,7 @@ function renderMethod(s: Snapshot) {
     <p><b>Survival.</b> A pool is alive with at least ${usd(t.aliveLiquidityUsd, 0)} of liquidity and ${t.aliveTradesH1} trades in the last hour; fading with at least ${usd(t.dustLiquidityUsd, 0)}; otherwise dead. Bucketed by age since pool creation.</p>
     <p><b>Concentration.</b> Gini coefficient and HHI over pool liquidity. Gini 0 means equal pools; close to 1 means a few pools hold everything.</p>
     <p><b>Sectors.</b> CoinGecko categories for DeFi, Liquid Staked SOL, Solana Meme, DePIN and RWA. DeFi, DePIN and RWA keep only coins tagged solana-ecosystem and not ethereum-ecosystem, so bridged multichain tokens do not drown out Solana projects.</p>
-    <p><b>Digest.</b> SHA-256 of the snapshot as canonical JSON (sorted keys, numbers rounded to 1e-8). Download the snapshot and recompute it to check nothing was edited.</p>`;
+    <p><b>Digest &amp; Attestation Scope.</b> SHA-256 of the snapshot as canonical JSON (sorted keys, numbers rounded to 1e-8). Devnet SPL Memo v2 proves tamper-evident editorial provenance after publication (not upstream RPC truth); download the snapshot and recompute the digest offline at any time.</p>`;
   $('#sources')!.innerHTML = s.sources
     .map((x) => `<li><span>${escapeHtml(x.provider)}</span> ${escapeHtml(x.label)} - ${x.origin} - <a href="${escapeHtml(x.url)}" target="_blank" rel="noopener">${escapeHtml(x.url)}</a></li>`)
     .join('');
@@ -374,7 +379,7 @@ async function refresh() {
       access: access(),
       fallback: state.fixture,
       // The keyless CoinGecko tier allows only a few calls a minute, so space them out.
-      spacingMs: mode === 'keyless' ? { CoinGecko: 4500, GeckoTerminal: 1200 } : 250,
+      spacingMs: mode === 'keyless' ? { CoinGecko: 4500, GeckoTerminal: 2000 } : 250,
       fetch: { retries: 2, baseDelayMs: mode === 'keyless' ? 9000 : 2000, maxDelayMs: 20_000 },
       membership: loadMembership(mode),
       onMembership: (m) => saveMembership(mode, m),

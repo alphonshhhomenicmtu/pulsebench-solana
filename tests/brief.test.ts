@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildBrief, citationProblems, headlines } from '../src/brief/brief';
+import { buildBrief, citationProblems, headlines, poolsToCsv } from '../src/brief/brief';
 import { canonicalJson, digestOf, sha256Hex } from '../src/brief/digest';
 import { buildReport } from '../src/analytics/report';
 import { isSnapshot } from '../src/data/snapshot';
@@ -95,5 +95,19 @@ describe('research brief', () => {
     expect(b.report.concentration.gini).toBeGreaterThanOrEqual(0);
     expect(b.report.concentration.gini).toBeLessThanOrEqual(1);
     for (const r of b.report.sectors) expect(r.coins).toBeGreaterThan(0);
+    expect(b.markdown).toContain('95% Wilson CI');
+    expect(b.markdown).toContain('Threshold sensitivity:');
+    expect(b.markdown).toContain('tamper-evident editorial provenance');
+  });
+
+  it('exports formula-safe CSV for analyst sidecar workflows', () => {
+    const s = snapshot();
+    s.pools[0]!.name = '=CMD() / SOL';
+    const csv = poolsToCsv(s);
+    const lines = csv.trim().split('\n');
+    expect(lines[0]).toContain('address,pool,dex,reserve_usd');
+    expect(lines.length).toBe(s.pools.length + 1);
+    expect(csv).toContain("'=CMD() / SOL");
+    expect(csv).not.toContain(',=CMD()');
   });
 });
