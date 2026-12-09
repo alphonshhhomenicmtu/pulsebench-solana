@@ -258,7 +258,7 @@ function renderWatchlist(s: Snapshot) {
         <td><span class="flag ${f}">${f}</span></td></tr>`;
     })
     .join('');
-  $('#watchlist')!.innerHTML = `<table class="data"><thead><tr><th class="l">Pool</th><th class="l">DEX</th><th>Liquidity</th><th>24h volume</th><th>Vol/Liq</th><th>Trade skew</th><th>Wallet skew</th><th>Age</th><th>Flag</th></tr></thead><tbody>${rows}</tbody></table>`;
+  $('#watchlist')!.innerHTML = `<div class="table-wrap"><table class="data"><thead><tr><th class="l">Pool</th><th class="l">DEX</th><th>Liquidity</th><th>24h volume</th><th>Vol/Liq</th><th>Trade skew</th><th>Wallet skew</th><th>Age</th><th>Flag</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 function renderLedger(s: Snapshot) {
@@ -276,12 +276,12 @@ function renderLedger(s: Snapshot) {
   const worst = rep.rows.slice(0, 6)
     .map((r) => `<tr><td class="l">${escapeHtml(r.name)}</td><td>${usd(r.before)}</td><td>${usd(r.after)}</td><td class="mono ${r.ratio >= 1 ? 'pos' : 'neg'}">${pct(r.ratio, 0)}</td></tr>`)
     .join('');
-  el.innerHTML = `<div class="kpis" style="grid-template-columns:repeat(3,1fr);border:0">
+  el.innerHTML = `<div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));border:0">
       ${kpi('Matched pools', String(rep.matched), `${rep.vanished} left the feeds`)}
       ${kpi('Median retention', pct(rep.medianRetention, 0), 'liquidity now / before')}
       ${kpi('Kept half+', pct(rep.keptHalfShare, 0), 'of matched pools')}
     </div>
-    <table class="data"><thead><tr><th class="l">Biggest drains</th><th>Before</th><th>Now</th><th>Kept</th></tr></thead><tbody>${worst}</tbody></table>`;
+    <div class="table-wrap"><table class="data"><thead><tr><th class="l">Biggest drains</th><th>Before</th><th>Now</th><th>Kept</th></tr></thead><tbody>${worst}</tbody></table></div>`;
 }
 
 async function renderNote(s: Snapshot, b: Brief) {
@@ -378,9 +378,10 @@ async function refresh() {
       transport: browserTransport,
       access: access(),
       fallback: state.fixture,
-      // The keyless CoinGecko tier allows only a few calls a minute, so space them out.
-      spacingMs: mode === 'keyless' ? { CoinGecko: 4500, GeckoTerminal: 2000 } : 250,
-      fetch: { retries: 2, baseDelayMs: mode === 'keyless' ? 9000 : 2000, maxDelayMs: 20_000 },
+      // The keyless CoinGecko tier allows only a few calls a minute, so space them out
+      // and avoid hammering CORS-stripped 429s in browser mode (falls back cleanly to archived slice).
+      spacingMs: mode === 'keyless' ? { CoinGecko: 4500, GeckoTerminal: 2500 } : 250,
+      fetch: { retries: mode === 'keyless' ? 0 : 1, baseDelayMs: mode === 'keyless' ? 6000 : 2000, maxDelayMs: 15_000 },
       membership: loadMembership(mode),
       onMembership: (m) => saveMembership(mode, m),
       onProgress: setStatus,
